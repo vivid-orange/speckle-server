@@ -204,7 +204,7 @@ yarn workspace @speckle/ui-components test
 | ---------- | -------------- | ---------------------- |
 | PostgreSQL | Database       | 5432                   |
 | Redis      | Cache/sessions | 6379                   |
-| MinIO      | S3 storage     | 9001 (UI), 9000 (API)  |
+| MinIO      | S3 storage (production runs the [Silo](https://github.com/pgsty/silo) fork, `pgsty/silo`; upstream MinIO is archived and its images are gone from Docker Hub) | 9001 (UI), 9000 (API)  |
 | Maildev    | Email testing  | 1080 (UI), 1025 (SMTP) |
 | Prometheus | Metrics store  | 9090                   |
 | Grafana    | Dashboards     | 3100                   |
@@ -503,8 +503,33 @@ A weekly cron job runs as `speckle-user` to prune dangling Docker images (old bu
 
 - Runs every Sunday at 3am
 - Only removes **dangling** (untagged) images — running containers are never affected
-- Output logged to `/var/log/docker-prune.log`
+- Output logged to `/var/log/docker-prune.log` (file must be owned by `speckle-user`; if it is missing, cron cannot create it in `/var/log` and the job silently never runs)
 - View/edit with `crontab -e` (as `speckle-user`)
+
+A second weekly job clears Docker build cache older than a week, which otherwise grows by gigabytes with every rebuild:
+
+```
+15 3 * * 0 docker builder prune -f --filter until=168h >> /var/log/docker-prune.log 2>&1
+```
+
+**Never remove the MinIO images** (`minio/minio:latest` / `minio/minio:RELEASE.2025-09-07T16-13-09Z`) or the `minio-data-pre-silo-2026-12-07` volume until Silo is confirmed stable: together they are the only rollback from the Silo switch, and `minio/minio` can no longer be pulled.
+
+### Monthly Image Refresh (cron)
+
+`scripts/refresh-images.sh` keeps the base images under the locally built Speckle images (server, frontend-2, preview, webhook, IFC import, ingress) current. It runs on the first Sunday of each month at 3:30am:
+
+```
+30 3 1-7 * * [ "$(date +\%u)" = 7 ] && /home/speckle-user/git/speckle-server/scripts/refresh-images.sh >> /var/log/speckle-refresh-images.log 2>&1
+```
+
+- The Dockerfiles pin base images by digest, so a plain `--build` rebuild changes nothing; the script looks up the current digest of each pinned tag (e.g. `node:22-bookworm-slim`, `nginx:1.30-trixie`) and updates the `FROM` lines
+- Tags the running images `:rollback`, rebuilds with the running `SPECKLE_SERVER_VERSION`, recreates the services, and health-checks the site (container health, a 1-minute crash-loop soak, GraphQL API and home page via the public domain)
+- On failure it restores the `:rollback` images and reverts the Dockerfiles; on success it commits and pushes the new pins to `origin/devops`
+- Emails `t.reinhardt@whitbywood.com` the result either way
+- Refuses to run if local `devops` differs from `origin/devops`, the Dockerfiles have uncommitted edits, or less than 10GB is free, so it never deploys unpushed code
+- Base images only: it does not pick up new Speckle releases or npm dependency updates (see Upgrade Procedure)
+- Run by hand any time: `./scripts/refresh-images.sh`
+- Manual rollback after a run: `docker tag speckle/<image>:rollback speckle/<image>:local` for each image, then `docker compose -f docker-compose-speckle.yml up -d --no-deps --force-recreate`
 
 **Important:** Do not use `docker system prune --volumes` — it can delete PostgreSQL/MinIO data if those containers are stopped.
 
