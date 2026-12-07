@@ -1,9 +1,16 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '50m'
+    max-file: '3'
+
 services:
   # Actual Speckle Server dependencies
 
   postgres:
-    image: 'postgres:16.4-alpine3.20@sha256:d898b0b78a2627cb4ee63464a14efc9d296884f1b28c841b0ab7d7c42f1fffdf'
+    image: 'postgres:16.16-alpine3.24@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d'
     restart: always
+    logging: *default-logging
     environment:
       POSTGRES_DB: '${POSTGRES_DB}'
       POSTGRES_USER: '${POSTGRES_USER}'
@@ -17,8 +24,9 @@ services:
     command: postgres -c max_prepared_transactions=150
 
   postgres-region1:
-    image: 'postgres:16.4-alpine3.20@sha256:d898b0b78a2627cb4ee63464a14efc9d296884f1b28c841b0ab7d7c42f1fffdf'
+    image: 'postgres:16.16-alpine3.24@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d'
     restart: always
+    logging: *default-logging
     environment:
       POSTGRES_DB: '${POSTGRES_DB}'
       POSTGRES_USER: '${POSTGRES_USER}'
@@ -32,8 +40,9 @@ services:
     command: postgres -c max_prepared_transactions=150
 
   postgres-region2:
-    image: 'postgres:16.4-alpine3.20@sha256:d898b0b78a2627cb4ee63464a14efc9d296884f1b28c841b0ab7d7c42f1fffdf'
+    image: 'postgres:16.16-alpine3.24@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d'
     restart: always
+    logging: *default-logging
     environment:
       POSTGRES_DB: '${POSTGRES_DB}'
       POSTGRES_USER: '${POSTGRES_USER}'
@@ -47,17 +56,19 @@ services:
     command: postgres -c max_prepared_transactions=150
 
   redis:
-    image: 'valkey/valkey:8.1-alpine'
+    image: 'valkey/valkey:8.1.12-alpine@sha256:c3b7a10e8080c9de0c61791a78c791b293fa440e791d7b67bcd2be968f3446a7'
     restart: always
+    logging: *default-logging
     volumes:
       - redis-data:/data
     ports:
       - '127.0.0.1:6379:6379'
 
   minio:
-    image: 'minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e'
+    image: 'pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329'
     command: server /data --console-address ":9001"
     restart: always
+    logging: *default-logging
     environment:
       MINIO_ROOT_USER: '${S3_ACCESS_KEY}'
       MINIO_ROOT_PASSWORD: '${S3_SECRET_KEY}'
@@ -68,9 +79,10 @@ services:
       - '127.0.0.1:9001:9001'
 
   minio-region1:
-    image: 'minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e'
+    image: 'pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329'
     command: server /data --console-address ":9001"
     restart: always
+    logging: *default-logging
     volumes:
       - minio-region1-data:/data
     ports:
@@ -78,52 +90,51 @@ services:
       - '127.0.0.1:9021:9001'
 
   minio-region2:
-    image: 'minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e'
+    image: 'pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329'
     command: server /data --console-address ":9001"
     restart: always
+    logging: *default-logging
     volumes:
       - minio-region2-data:/data
     ports:
       - '127.0.0.1:9040:9000'
       - '127.0.0.1:9041:9001'
 
-  # Local OIDC provider for testing
-  keycloak:
-    image: quay.io/keycloak/keycloak:25.0
-    depends_on:
-      - postgres
-    environment:
-      KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
-      KC_DB_USERNAME: '${POSTGRES_USER}'
-      KC_DB_PASSWORD: '${POSTGRES_PASSWORD}'
-
-      KC_HOSTNAME: 127.0.0.1
-      KC_HOSTNAME_PORT: 9000
-      KC_HOSTNAME_STRICT: false
-      KC_HOSTNAME_STRICT_HTTPS: false
-
-      KC_LOG_LEVEL: info
-      KC_METRICS_ENABLED: true
-      KC_HEALTH_ENABLED: true
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: admin
-    ports:
-      - 8443:8443
-      - 9010:9000
-      - 8090:8080
-    command: start-dev --import-realm
-    volumes:
-      - ./setup/keycloak:/opt/keycloak/data/import
-    # user: root
-    # command: export --dir /opt/keycloak/backup --realm speckle
-    # volumes:
-    #   - ./keycloak-backup:/opt/keycloak/backup
+  # Local OIDC provider for testing — disabled (unused; auth goes through Azure AD)
+  # keycloak:
+  #   image: quay.io/keycloak/keycloak:26.6.1@sha256:26ae26445475f7fac5f90ee138b1bdb64324f5815fb16133ffdbdb122d97c4d8
+  #   logging: *default-logging
+  #   depends_on:
+  #     - postgres
+  #   environment:
+  #     KC_DB: postgres
+  #     KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+  #     KC_DB_USERNAME: '${POSTGRES_USER}'
+  #     KC_DB_PASSWORD: '${POSTGRES_PASSWORD}'
+  #
+  #     KC_HOSTNAME: 127.0.0.1
+  #     KC_HOSTNAME_PORT: 9000
+  #     KC_HOSTNAME_STRICT: false
+  #     KC_HOSTNAME_STRICT_HTTPS: false
+  #
+  #     KC_LOG_LEVEL: info
+  #     KC_METRICS_ENABLED: true
+  #     KC_HEALTH_ENABLED: true
+  #     KC_BOOTSTRAP_ADMIN_USERNAME: admin
+  #     KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+  #   ports:
+  #     - 8443:8443
+  #     - 9010:9000
+  #     - 8090:8080
+  #   command: start-dev --import-realm
+  #   volumes:
+  #     - ./setup/keycloak:/opt/keycloak/data/import
 
   # Local email server for email troubleshooting
   maildev:
     restart: always
     image: maildev/maildev:2.2.1@sha256:180ef51f65eefebb0e7122d8308813c1fd7bff164bc440ce5a3c2feee167a810
+    logging: *default-logging
     ports:
       - '127.0.0.1:1080:1080'
       - '127.0.0.1:1025:1025'
@@ -133,6 +144,7 @@ services:
   pgadmin:
     image: dpage/pgadmin4:9.14.0@sha256:ff557f69d9808085dc3554f56c1b06a36ac8cddabe4485212920b9604261abdb
     restart: always
+    logging: *default-logging
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@localhost.com
       PGADMIN_DEFAULT_PASSWORD: admin
@@ -146,6 +158,7 @@ services:
   redis_insight:
     image: redislabs/redisinsight:3.4.2@sha256:85562d67a9128ac7f764bb3d1ac909fcf77708c7c8f55bd1605a85b3c4becc83
     restart: always
+    logging: *default-logging
     volumes:
       - redis_insight-data:/db
     ports:
@@ -156,8 +169,9 @@ services:
   # Monitoring
 
   prometheus:
-    image: prom/prometheus:v3.11.2@sha256:5550dc63da361dc30f6fe02ac0e4dfc736ededfef3c8d12a634db04a67824d78
+    image: prom/prometheus:v3.15.1@sha256:fa3302279710be2f21a8301ec17a8b4f2301fd829bd113839b3b6b02b6f191a2
     restart: always
+    logging: *default-logging
     deploy:
       resources:
         limits:
@@ -173,12 +187,13 @@ services:
       - '--storage.tsdb.retention.size=1GB'
 
   grafana:
-    image: grafana/grafana:13.0.1@sha256:0f86bada30d65ef9d0183b90c1e2682ac92d53d95da8bed322b984ea78a4a73a
+    image: grafana/grafana:13.2.7@sha256:9fd7619deb8923fc422f2183c3f82fc8dc2f668fd2b54b087336f597cfd92b0d
     restart: always
+    logging: *default-logging
     deploy:
       resources:
         limits:
-          memory: 256M
+          memory: 1G # 256M made grafana 13.2 thrash (re-reading plugin binaries, TBs of disk IO)
     environment:
       GF_SECURITY_ADMIN_USER: '${GRAFANA_ADMIN_USER}'
       GF_SECURITY_ADMIN_PASSWORD: '${GRAFANA_ADMIN_PASSWORD}'

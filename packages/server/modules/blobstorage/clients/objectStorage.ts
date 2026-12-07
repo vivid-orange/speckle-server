@@ -45,7 +45,12 @@ export const getObjectStorage = (params: GetObjectStorageParams): ObjectStorage 
     credentials,
     endpoint,
     region,
-    forcePathStyle: true
+    forcePathStyle: true,
+    // Since SDK 3.729 checksums are added by default, which puts checksum parameters in
+    // presigned PUT URLs that browser uploads don't send. Only send them when an operation
+    // requires it, as before
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED'
   }
   const client = new S3Client(config)
   return { client, bucket, params }

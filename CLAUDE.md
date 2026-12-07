@@ -104,6 +104,25 @@ This removes the need to manually run `scripts/bulk-add-collaborators-db.sh` aft
 
 Implementation: `packages/server/modules/core/events/autoCollaborator.ts`, registered in `packages/server/modules/core/index.ts`.
 
+##### Auto Owner (`AUTO_OWNER_EMAIL`)
+
+Optional companion setting, read only when `FF_AUTO_COLLABORATOR_ENABLED` is on. Set it to the email of one account that should hold `stream:owner` on **every** project:
+
+```bash
+AUTO_OWNER_EMAIL=d.veld@whitbywood.com
+```
+
+- **New project** → the account is granted `stream:owner`, upserted *after* the contributor sweep so it overrides the `stream:contributor` row that sweep inserts.
+- **That account is (re-)created** → it is granted `stream:owner` on all existing projects, so an SSO re-provision does not silently demote it to contributor.
+
+The account is resolved by email (case-insensitive) inside the SQL statement, so an unset value, a typo, or a deleted account is a logged no-op rather than a startup failure. Leaving it unset preserves the previous contributor-only behaviour exactly. This does not remove the project creator's own `stream:owner` — projects simply end up with two owners.
+
+The listeners only fire on creation events, so after setting this for the first time run the one-time backfill for projects that already exist:
+
+```bash
+./scripts/backfill-auto-owner.sh
+```
+
 ## Key Development Patterns
 
 ### TypeScript
@@ -185,7 +204,7 @@ yarn workspace @speckle/ui-components test
 | ---------- | -------------- | ---------------------- |
 | PostgreSQL | Database       | 5432                   |
 | Redis      | Cache/sessions | 6379                   |
-| MinIO      | S3 storage     | 9001 (UI), 9000 (API)  |
+| MinIO      | S3 storage (production runs the [Silo](https://github.com/pgsty/silo) fork, `pgsty/silo`; upstream MinIO is archived and its images are gone from Docker Hub) | 9001 (UI), 9000 (API)  |
 | Maildev    | Email testing  | 1080 (UI), 1025 (SMTP) |
 | Prometheus | Metrics store  | 9090                   |
 | Grafana    | Dashboards     | 3100                   |
@@ -320,10 +339,27 @@ chmod +x utils/docker-compose-ingress/init-letsencrypt.sh
 
 **Certificate Renewal:**
 - Certbot container checks for renewal every 12 hours automatically
+- Renewals use **webroot** authentication: nginx serves the ACME challenge from `/var/www/certbot` (shared volume) on port 80, so certbot does not need to bind port 80 itself. The renewal config in `/etc/letsencrypt/renewal/<domain>.conf` must have `authenticator = webroot` — this is set by `init-letsencrypt.sh` step 6
 - After renewal, reload nginx to use the new certificate:
   ```bash
   docker compose -f docker-compose-speckle.yml exec speckle-ingress nginx -s reload
   ```
+
+**Troubleshooting renewal failures:**
+
+If `docker compose -f docker-compose-speckle.yml logs certbot` shows `404` errors fetching `/.well-known/acme-challenge/...`, the renewal config is likely set to standalone instead of webroot (certbot tries to bind port 80, nginx already has it, so Let's Encrypt hits nginx's 404). Verify:
+```bash
+docker compose -f docker-compose-speckle.yml exec certbot \
+  grep authenticator /etc/letsencrypt/renewal/*.conf
+# Should print: authenticator = webroot
+```
+Fix by re-issuing via webroot (this updates the renewal config in place):
+```bash
+docker compose -f docker-compose-speckle.yml exec certbot certbot certonly \
+  --webroot --webroot-path /var/www/certbot --non-interactive --agree-tos \
+  --email t.reinhardt@whitbywood.com -d speckle.whitbywood.com
+docker compose -f docker-compose-speckle.yml exec speckle-ingress nginx -s reload
+```
 
 **Check Certificate Status:**
 ```bash
@@ -467,8 +503,33 @@ A weekly cron job runs as `speckle-user` to prune dangling Docker images (old bu
 
 - Runs every Sunday at 3am
 - Only removes **dangling** (untagged) images — running containers are never affected
-- Output logged to `/var/log/docker-prune.log`
+- Output logged to `/var/log/docker-prune.log` (file must be owned by `speckle-user`; if it is missing, cron cannot create it in `/var/log` and the job silently never runs)
 - View/edit with `crontab -e` (as `speckle-user`)
+
+A second weekly job clears Docker build cache older than a week, which otherwise grows by gigabytes with every rebuild:
+
+```
+15 3 * * 0 docker builder prune -f --filter until=168h >> /var/log/docker-prune.log 2>&1
+```
+
+**Never remove the MinIO images** (`minio/minio:latest` / `minio/minio:RELEASE.2025-09-07T16-13-09Z`) or the `minio-data-pre-silo-2026-12-07` volume until Silo is confirmed stable: together they are the only rollback from the Silo switch, and `minio/minio` can no longer be pulled.
+
+### Monthly Image Refresh (cron)
+
+`scripts/refresh-images.sh` keeps the base images under the locally built Speckle images (server, frontend-2, preview, webhook, IFC import, ingress) current. It runs on the first Sunday of each month at 3:30am:
+
+```
+30 3 1-7 * * [ "$(date +\%u)" = 7 ] && /home/speckle-user/git/speckle-server/scripts/refresh-images.sh >> /var/log/speckle-refresh-images.log 2>&1
+```
+
+- The Dockerfiles pin base images by digest, so a plain `--build` rebuild changes nothing; the script looks up the current digest of each pinned tag (e.g. `node:22-bookworm-slim`, `nginx:1.30-trixie`) and updates the `FROM` lines
+- Tags the running images `:rollback`, rebuilds with the running `SPECKLE_SERVER_VERSION`, recreates the services, and health-checks the site (container health, a 1-minute crash-loop soak, GraphQL API and home page via the public domain)
+- On failure it restores the `:rollback` images and reverts the Dockerfiles; on success it commits and pushes the new pins to `origin/devops`
+- Emails `t.reinhardt@whitbywood.com` the result either way
+- Refuses to run if local `devops` differs from `origin/devops`, the Dockerfiles have uncommitted edits, or less than 10GB is free, so it never deploys unpushed code
+- Base images only: it does not pick up new Speckle releases or npm dependency updates (see Upgrade Procedure)
+- Run by hand any time: `./scripts/refresh-images.sh`
+- Manual rollback after a run: `docker tag speckle/<image>:rollback speckle/<image>:local` for each image, then `docker compose -f docker-compose-speckle.yml up -d --no-deps --force-recreate`
 
 **Important:** Do not use `docker system prune --volumes` — it can delete PostgreSQL/MinIO data if those containers are stopped.
 
@@ -485,6 +546,47 @@ A weekly cron job runs as `speckle-user` to prune dangling Docker images (old bu
 - Output logged to `/var/log/check-disk.log` (file must be owned by `speckle-user`)
 - Threshold can be changed by editing `THRESHOLD=80` in the script
 - Uses `--login-options "AUTH=LOGIN"` for curl SMTP — OVH advertises GSSAPI first, which fails without Kerberos
+
+### Nightly Backups (cron)
+
+`scripts/backup.sh` backs up Postgres and MinIO every night at 2:30am:
+
+```
+30 2 * * * /home/speckle-user/git/speckle-server/scripts/backup.sh >> /var/log/speckle-backup.log 2>&1
+```
+
+- Each run writes `/home/speckle-user/backups/<YYYY-MM-DD_HHMM>/` containing `globals.sql.zst` (roles), `speckle.dump` (`pg_dump -Fc -Z zstd`, ~1GB) and `minio/` (copy of the MinIO volume)
+- MinIO snapshots use `rsync --link-dest`, so unchanged files are hard-linked and each snapshot only costs new uploads
+- Keeps the 3 newest snapshots plus the 2 newest Sunday ones (`KEEP_DAILY` / `KEEP_WEEKLY`); about 6–7GB in steady state
+- Integrity: each dump is checked with `pg_restore --list` before the snapshot is finalized; a failure removes the partial snapshot and emails `t.reinhardt@whitbywood.com`
+- Takes ~3 minutes; uses `sudo` for reading the MinIO volume and pruning (snapshot `minio/` dirs are root-owned)
+- **Off-site:** if `scripts/backup-offsite.sh` exists and is executable, it is called with the snapshot path after each successful run. Until it exists, backups live only on this server's disk.
+
+Restore:
+```bash
+# Database (into an empty database; stop speckle-server first)
+zstd -dc <snapshot>/globals.sql.zst | docker compose -f docker-compose-deps.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres'
+docker compose -f docker-compose-deps.yml exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d speckle --clean --if-exists' < <snapshot>/speckle.dump
+
+# MinIO (stop minio first)
+sudo rsync -a --delete <snapshot>/minio/ "$(docker volume inspect -f '{{.Mountpoint}}' speckle-server_minio-data)/"
+```
+
+### Nginx Reload for Cert Renewal (cron)
+
+A daily cron job reloads nginx so it picks up renewed Let's Encrypt certificates:
+
+```
+0 4 * * * docker compose -f /home/speckle-user/git/speckle-server/docker-compose-speckle.yml exec -T speckle-ingress nginx -s reload >> /var/log/nginx-reload.log 2>&1
+```
+
+- Runs every day at 4am (after certbot's 12-hour renewal cycle has had time to act)
+- Nginx reload is graceful — no dropped connections, no downtime
+- Reloads unconditionally; this is cheap and avoids needing to inspect cert mtimes
+- Output logged to `/var/log/nginx-reload.log` (file must be owned by `speckle-user`)
+- View/edit with `crontab -e` (as `speckle-user`)
+
+Without this, renewed certs sit on disk but nginx keeps serving the old (in-memory) cert until the next manual reload or container restart.
 
 ### Docker Log Rotation
 

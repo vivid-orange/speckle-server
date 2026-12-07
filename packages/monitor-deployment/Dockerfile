@@ -1,7 +1,7 @@
 # NOTE: Docker context must be the git root directory, to include the shared directory
 ARG NODE_ENV=production
 
-FROM node:18-bookworm-slim@sha256:408f8cbbb7b33a5bb94bdb8862795a94d2b64c2d516856824fd86c4a5594a443 AS build-stage
+FROM node:22-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d AS build-stage
 
 WORKDIR /speckle-server
 
@@ -10,8 +10,8 @@ ARG TINI_VERSION=v0.19.0
 RUN apt-get update -y \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y \
      --no-install-recommends \
-     ca-certificates=20230311+deb12u1 \
-     curl=7.88.1-10+deb12u14 \
+     ca-certificates=20250419~deb12u2 \
+     curl=7.88.1-10+deb12u15 \
     && curl -fsSL https://github.com/krallin/tini/releases/download/${TINI_VERSION}/tini -o /usr/bin/tini \
     && chmod +x /usr/bin/tini \
     && apt-get remove -y curl \
@@ -44,7 +44,7 @@ RUN yarn workspaces foreach -Wt run build
 WORKDIR /speckle-server/packages/monitor-deployment
 RUN PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus --production
 
-FROM gcr.io/distroless/nodejs18-debian12:nonroot@sha256:afdea027580f7afcaf1f316b2b3806690c297cb3ce6ddc5cf6a15804dc1c790f AS production-stage
+FROM gcr.io/distroless/nodejs22-debian13:nonroot@sha256:10747a1323be68f206aed893599d43e6697ad67257e7c42703553f99fbce3d33 AS production-stage
 
 # Consume the ARG from the global scope
 ARG NODE_ENV
