@@ -8,7 +8,7 @@ services:
   # Actual Speckle Server dependencies
 
   postgres:
-    image: 'postgres:16.15-alpine3.24@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab'
+    image: 'postgres:16.16-alpine3.24@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d'
     restart: always
     logging: *default-logging
     environment:
@@ -24,7 +24,7 @@ services:
     command: postgres -c max_prepared_transactions=150
 
   postgres-region1:
-    image: 'postgres:16.15-alpine3.24@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab'
+    image: 'postgres:16.16-alpine3.24@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d'
     restart: always
     logging: *default-logging
     environment:
@@ -40,7 +40,7 @@ services:
     command: postgres -c max_prepared_transactions=150
 
   postgres-region2:
-    image: 'postgres:16.15-alpine3.24@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab'
+    image: 'postgres:16.16-alpine3.24@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d'
     restart: always
     logging: *default-logging
     environment:
@@ -56,7 +56,7 @@ services:
     command: postgres -c max_prepared_transactions=150
 
   redis:
-    image: 'valkey/valkey:8.1.10-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507'
+    image: 'valkey/valkey:8.1.12-alpine@sha256:c3b7a10e8080c9de0c61791a78c791b293fa440e791d7b67bcd2be968f3446a7'
     restart: always
     logging: *default-logging
     volumes:
@@ -65,7 +65,7 @@ services:
       - '127.0.0.1:6379:6379'
 
   minio:
-    image: 'minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e'
+    image: 'pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329'
     command: server /data --console-address ":9001"
     restart: always
     logging: *default-logging
@@ -79,7 +79,7 @@ services:
       - '127.0.0.1:9001:9001'
 
   minio-region1:
-    image: 'minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e'
+    image: 'pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329'
     command: server /data --console-address ":9001"
     restart: always
     logging: *default-logging
@@ -90,7 +90,7 @@ services:
       - '127.0.0.1:9021:9001'
 
   minio-region2:
-    image: 'minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e'
+    image: 'pgsty/silo:RELEASE.2026-11-12T00-00-00Z@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329'
     command: server /data --console-address ":9001"
     restart: always
     logging: *default-logging
@@ -187,7 +187,7 @@ services:
       - '--storage.tsdb.retention.size=1GB'
 
   grafana:
-    image: grafana/grafana:13.2.4@sha256:dbbc38ea21103cefb50396340cd88afec779c7e070b0a7bf5a75b4ce46651d3f
+    image: grafana/grafana:13.2.7@sha256:9fd7619deb8923fc422f2183c3f82fc8dc2f668fd2b54b087336f597cfd92b0d
     restart: always
     logging: *default-logging
     deploy:
