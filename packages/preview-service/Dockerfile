@@ -88,6 +88,9 @@ WORKDIR /speckle-server/packages/preview-service
 
 RUN PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus --production
 
+# npm is not used at runtime, and its bundled dependencies carry security advisories
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
 RUN groupadd -g 30000 -r pptruser && \
     useradd -r -g pptruser -G audio,video -u 800 pptruser && \
     mkdir -p /home/pptruser/Downloads && \
