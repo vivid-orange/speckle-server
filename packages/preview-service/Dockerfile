@@ -1,7 +1,7 @@
 ARG NODE_ENV=production
 
 # NOTE: Docker context should be set to git root directory, to include the viewer
-FROM node:22-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d AS build-stage
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build-stage
 
 # Consume the ARG from the global scope
 ARG NODE_ENV
@@ -35,7 +35,7 @@ RUN yarn workspaces foreach -Wt run build
 
 # google-chrome-stable is only available for amd64 so we have to fix the platform
 # hadolint ignore=DL3029
-FROM --platform=linux/amd64 node:22-bookworm-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d AS node
+FROM --platform=linux/amd64 node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS node
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # Install tini, and fonts
