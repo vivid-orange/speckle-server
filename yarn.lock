@@ -32941,7 +32941,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"serialize-javascript@npm:>=6.0.2, serialize-javascript@npm:^6.0.1":
+"serialize-javascript@npm:>=6.0.2":
+  version: 7.1.5
+  resolution: "serialize-javascript@npm:7.1.5"
+  checksum: 10/c5e0cbecfa5ca1f39d73ff8ab756dfc038cbcc852bf78667564883003bffd16b1d034637a8ee3aed3e8d5aa56cae55ee0a52d95eb427adb8fea104c1f6638fd1
+  languageName: node
+  linkType: hard
+
+"serialize-javascript@npm:^6.0.1":
   version: 6.0.2
   resolution: "serialize-javascript@npm:6.0.2"
   dependencies:
