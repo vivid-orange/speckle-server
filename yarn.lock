@@ -9697,7 +9697,7 @@ __metadata:
     "@tailwindcss/line-clamp": "npm:^0.4.2"
     "@tailwindcss/typography": "npm:^0.5.12"
     "@testing-library/vue": "npm:^6.6.1"
-    "@tiptap/core": "npm:2.10.3"
+    "@tiptap/core": "npm:2.27.3"
     "@tiptap/extension-bold": "npm:2.10.3"
     "@tiptap/extension-document": "npm:2.10.3"
     "@tiptap/extension-hard-break": "npm:2.10.3"
@@ -11702,12 +11702,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tiptap/core@npm:2.10.3, @tiptap/core@npm:^2.0.0-beta.176":
-  version: 2.10.3
-  resolution: "@tiptap/core@npm:2.10.3"
+"@tiptap/core@npm:2.27.3, @tiptap/core@npm:^2.0.0-beta.176":
+  version: 2.27.3
+  resolution: "@tiptap/core@npm:2.27.3"
   peerDependencies:
     "@tiptap/pm": ^2.7.0
-  checksum: 10/0a9f81046885b26180da293d9281cd4bbfb45d1e80539aaea279082fccb93b712e852aba1d2baebba777582acc1cf9e747e3b383715d44499a0c627fb8c40236
+  checksum: 10/b69e831e4d39b42835a6068fd7ba42d73d5b17ea9f8a1fe47602e890b3e8b85a220b1df5c675b4eec07ac440f2277ff5bd9f9854f727f99d9947366186d1a2ae
   languageName: node
   linkType: hard
 
